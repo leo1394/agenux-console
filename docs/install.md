@@ -13,7 +13,7 @@ Use [install.sh](../install.sh) from a trusted checkout. It runs the [Python ins
 | Stop | Ctrl+C | `systemctl --user stop agenux-console.service` leaves Redis up |
 | Start again | `./install.sh` | `systemctl --user start agenux-console.service` |
 
-Use an unprivileged account with a private home and the default configuration path. The installer refuses root, conflicting ports, unmanaged installations, different modes, mismatched supplied origins and modified unit files. Use separate accounts for trials and deployments. Only one instance can occupy the two loopback ports on a host. For existing installations, external Redis, nonstandard paths or custom listeners, use [manual deployment](reference.md#build-and-run).
+Use an unprivileged account with a private home and the default configuration path. The installer refuses root and checks for conflicting listeners before starting a stopped instance. It refuses to adopt an existing unmanaged installation, switch modes, replace a modified unit or change an existing origin through command-line flags. In service mode, use the account’s registered home directory and the default `~/.config` location. Use separate accounts for trials and deployments. Only one instance can occupy the two loopback ports on a host. For existing installations, external Redis, nonstandard paths or custom listeners, use [manual deployment](reference.md#build-and-run).
 
 ### Requirements
 
@@ -44,7 +44,7 @@ curl -fsS http://127.0.0.1:19463/api/status
 
 Expect `enabled`, two active units and a setup flag. To start the user manager at boot and keep it after logout, have the host administrator enable lingering for the service account where required. Check with `loginctl show-user "$USER" -p Linger`. An administrator can run `loginctl enable-linger ACCOUNT` with the actual account name.
 
-The installer waits for a Redis PING and checks the dashboard and OAuth listeners. These checks do not test external routing, provider login or chat. The [Console unit](../deploy/agenux-console.service) starts its [Redis dependency](../deploy/agenux-console-redis.service). The installer preserves a running Redis during a Console upgrade.
+The installer waits for a Redis PING, checks for HTTP 200 from `GET /api/status` and accepts 405 or 503 from `GET /oauth/challenge`. The challenge endpoint requires POST for issuance. A successful listener check alone cannot confirm that OAuth is ready, that the proxy works or that chat succeeds. The [Console unit](../deploy/agenux-console.service) starts its [Redis dependency](../deploy/agenux-console-redis.service). The installer preserves a running Redis during a Console upgrade.
 
 ### Files
 
@@ -55,7 +55,7 @@ The installer waits for a Redis PING and checks the dashboard and OAuth listener
 | `.config/agenux-console/operator.key` | Bootstrap key, mode 0600, created only on first initialization |
 | `.config/agenux-console/issuer-state/` | Administrator, application registry, node bindings, restrictions and replay state |
 | `.config/agenux-console/redis/redis.sock` | Dedicated Redis socket, mode 0600. Redis runs without TCP, eviction, RDB saves or AOF. |
-| `.config/agenux-console/introspect.sock` | Private local authorization endpoint |
+| `.config/agenux-console/introspect.sock` | Private authorization socket inside the service account’s 0700 directory. Use private HTTPS binding for a separate Consumer account or host. |
 | `.config/agenux-console/.install-mode` | Installer ownership and mode marker |
 | `.config/systemd/user/agenux-console*.service` | Linux user units installed in service mode only |
 
@@ -78,20 +78,24 @@ curl -sS -o /dev/null -w '%{http_code}\n' https://ai.example.org/api/status
 
 The first request should show the setup flag and the second should load the dashboard shell. The public gateway example should return 404 for the third. Keep cookies, tokens, request bodies and setup credentials out of logs.
 
+## Check the Consumer CLI
+
+On the Consumer host, run `command -v agenux`, `agenux --version` and `agenux consumer bind --help` before requesting a code. Agenux 1.0.5 supports the binding and maintenance commands. If the CLI only lists `init`, `start`, `serve` and `router`, check which executable the service account uses and upgrade that installation. Installing Console leaves the Agenux CLI unchanged.
+
 ## First sign-in and first grant
 
 Read the operator key file privately, away from shared terminals and recordings. At the private Console URL, enter the key, set a username and password and confirm the authenticator code within ten minutes. Delete the key file after enrollment. The key cannot reset an enrolled administrator. Preserve the account and its initialization marker together.
 
-1. Create an application under **应用接入** with the initial `default` tenant and `agenux` resource. Assign the `coding` tag separately and download the public profile. Wait for a new authenticator code between privileged changes.
-2. [Bind a trusted Consumer](../README.md#connect-a-consumer) to `agenux`. Use a matching runtime tag, permit the tenant and start the Consumer. Verify its online status and slots in **Agent 管理**. A Consumer credential belongs to a single machine.
+1. Create an application under **应用接入** with the initial `default` tenant and `agenux` resource. Creation assigns a random public ID and enables anonymous text chat. Open **查看详情 → 编辑服务标签**, assign `coding` and confirm with a fresh authenticator code. Download `agenux-client.json`. For an existing Guard build, use the [matching registration](reference.md#optional-host-tools) instead of creating a new application with the same name.
+2. [Bind a trusted Consumer](../README.md#connect-a-consumer) to `agenux`. The binding sets `ConsoleTenants` from the selected audience’s `ApplicationTargets`. Configure a registered runtime and set `Tags` to `coding` in `resource.json`, then start the pool. After a report, verify the node is online and has a ready replica with available slots in **Agent 管理**. A Consumer credential belongs to a single machine.
 3. Connect a compatible app using the public profile. Authorize it, send a message and check **授权管理** for the device and its grant. See [application setup](reference.md#dashboard-provisioning) and [routing](reference.md#router-setup) for policy details.
 
 ## Updates and recovery
 
 - Back up the private configuration, mode marker and complete `issuer-state` together in protected storage. Stop Console for a consistent copy. Leave Redis running. Exclude sockets and lock files. Keep a copy of the previously working executable and unit files. Restoring stale policies can undo revocations.
-- From the desired checkout run `./install.sh --systemd` again under the same account. A changed binary is replaced atomically. If the service update fails its startup checks, the installer attempts to restore the old binary and restart a previously running Console. This does not roll back state changes. To use a saved compatible build, supply `--binary /absolute/path/to/previous`.
+- From the desired checkout run `./install.sh --systemd` again under the same account. A changed binary is replaced atomically. If the service update fails its startup checks and there was a previous binary, the installer attempts to restore it and restart a previously running Console. On a first installation there is no prior binary to restore. An unchanged, active service remains running, so restart it explicitly with `systemctl --user restart agenux-console.service` after editing `issuer.json`. This does not roll back state changes. To use a saved compatible build, supply `--binary /absolute/path/to/previous`.
 - If a unit differs, compare it with the templates and review changes manually. If startup fails, check `journalctl --user -u agenux-console.service -u agenux-console-redis.service -n 60`. Keep diagnostics private. If the project directory was only partially initialized, inspect it and recover the original files before retrying. Do not regenerate keys over a live issuer.
-- A Redis process change invalidates grants and administrator sessions. After a Redis failure, start the Redis unit and restart Console. Allow 66 seconds for replay protection after a generation change, then sign in and authorize clients again. A foreground stop also ends Redis.
+- The Redis unit has no automatic restart. A Redis process change invalidates grants and administrator sessions. After a Redis failure, start the Redis unit and restart Console. Allow 66 seconds for replay protection after a generation change, then sign in and authorize clients again. A foreground stop also ends Redis.
 - To retire the service, run `systemctl --user disable --now agenux-console.service` and then `systemctl --user stop agenux-console-redis.service`. Remove the two installed unit files after reviewing them, run `systemctl --user daemon-reload` and remove the executable. Retain private state until its backup and retirement policy are settled.
 
 For more detail see [operator access](reference.md#operator-dashboard), [node maintenance](reference.md#consumer-maintenance) and [operations](reference.md#operations).

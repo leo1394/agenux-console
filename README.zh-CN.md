@@ -13,9 +13,9 @@
 | 功能 | 可以做什么 |
 | --- | --- |
 | 应用接入 | 注册应用，导出 SDK 公共配置，分配服务标签，逐项管理 MCP 工具权限。 |
-| 授权管理 | 按设备查找各应用的授权，查看每条授权实际使用的 Agent，单独撤销授权。 |
+| 授权管理 | 按设备查找各应用的授权，查看各副本上报的授权使用记录，单独撤销授权。 |
 | Agent 管理 | 用一次性接入码绑定 Consumer，查看各副本的槽位占用、排队任务和等待工具的任务。 |
-| 安全&登录 | 绑定身份验证器，查看管理员登录记录，结束登录会话。 |
+| 安全&登录 | 查看管理员当前登录的浏览器会话，单独退出某个会话或全部退出。 |
 
 ## 本地试用
 
@@ -29,7 +29,7 @@ cd agenux-console
 
 1. 打开[本机控制台](http://127.0.0.1:19463/)。若浏览器不接受回环地址的 Secure Cookie，请配置[私网 HTTPS](docs/install.md#https)。
 2. 在私密环境下读取 `~/.config/agenux-console/operator.key`。输入初始密钥，设置管理员账号和密码，绑定身份验证器。成功后删除该密钥文件。
-3. 在 **应用接入 → 创建应用** 中选择租户 `default`、目标资源 `agenux`。进入 **查看详情 → 编辑服务标签**，添加 `coding`。点击标签即可查看匹配的副本。尚无匹配的 Consumer 上报时，列表为空。
+3. 在 **应用接入 → 创建应用** 中选择租户 `default`、目标资源 `agenux`。进入 **查看详情 → 编辑服务标签**，添加 `coding` 并用新的管理员动态码确认。新应用默认只允许匿名文本对话，没有服务标签和 MCP 工具权限。点击标签即可查看匹配的副本。尚无匹配的 Consumer 上报时，列表为空。
 
 脚本会从当前源码构建，初始化私有配置，前台启动 Console 和独立的 Redis。Redis 只开放 Unix 套接字。**Ctrl+C 会停止两项服务**，Redis 重启后原授权和登录会话会失效。本地默认域名仅用于试用，正式部署建议使用独立账号。
 
@@ -52,17 +52,23 @@ Console 的两个端口只监听本机回环地址。请单独配置 DNS、受�
 
 ## 接入首台 Consumer
 
-1. 确认 Consumer 所在机器能把 Console 域名解析到私网地址，并信任其证书。使用 `agenux consumer bind --help` 确认版本支持接入码。
+1. 确认 Consumer 所在机器能把 Console 域名解析到私网地址，并信任其证书。以下流程适用于 Agenux 1.0.5 及以上版本，可用 `agenux --version` 和 `agenux consumer bind --help` [检查已安装的 CLI](docs/install.md#check-the-consumer-cli)。
 2. 打开 **Agent 管理 → Agent Consumer节点 → 生成接入码**，输入唯一的节点名，选择绑定资源 `agenux`，用新的管理员动态码确认。
-3. 在 Consumer 主机上，以服务账号执行下方命令。替换域名和配置路径，在隐藏输入提示处输入接入码。接入码五分钟内有效，仅可使用一次。
+3. 新建独立服务池时，在 Consumer 主机上以服务账号执行下方命令。使用 Ubuntu 托管服务时，请按 [Agenux 部署指南](https://github.com/leo1394/agenux#first-deploy)完成绑定与启用。替换域名和配置路径，在隐藏输入提示处输入接入码。接入码五分钟内有效，仅可使用一次。
 
 ```sh
 agenux consumer bind --console https://console.example.org --config /path/to/resource.json
 ```
 
-在 `resource.json` 中配置运行环境 `Runtime`、服务标签 `Tags`（例如 `coding`）和并发容量。独立运行时使用 `agenux consumer start --config /path/to/resource.json`。Linux 托管服务请按 [Agenux 部署指南](https://github.com/leo1394/agenux#first-deploy)启用。收到上报后，在 Console 核对节点的绑定资源、副本和可用槽位。
+`bind` 会在 `resource.json` 同目录写入 `gateway.json`，保存节点凭据、绑定资源和允许的 Console 租户。若 `resource.json` 不存在，会自动创建模板。在该文件中将 `Runtime` 配置为已注册的运行实例，将 `Tags` 设为 `coding`。服务池默认有一个副本，每个副本有两个执行槽位。
 
-路由选择要求 Consumer 的绑定资源和 Agent 的服务标签同时匹配，且仍需通过租户与授权检查。筛选结果列出可匹配的副本，实际使用记录可在授权详情中查看。
+```sh
+agenux consumer start --config /path/to/resource.json
+```
+
+保持进程运行，另开终端执行 `agenux consumer status --config /path/to/resource.json --json`。首次上报后，在 **Agent 管理** 核对节点的绑定资源、在线状态、就绪副本和槽位。
+
+路由选择要求 Consumer 的绑定资源匹配，且 Agent 至少有一个服务标签与授权中的标签相同。通过后台创建的应用还需匹配允许的租户。筛选结果列出可匹配的副本，实际使用记录可在授权详情中查看。
 
 [节点维护](docs/reference.md#consumer-maintenance) · [应用注册](docs/reference.md#register-an-application) · [宿主工具](docs/reference.md#optional-host-tools) · [日常运维](docs/reference.md#operations)
 

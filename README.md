@@ -15,7 +15,7 @@
 | 应用接入 · Applications | Register a client, export its public SDK profile, assign service tags and approve individual MCP tools. |
 | 授权管理 · Grants | Find a device across applications, inspect individual grants and reported Agent usage, or revoke a single grant. |
 | Agent 管理 · Agents | Bind a Consumer with a five-minute code. Inspect each replica’s slots, queue and tasks waiting for tools. |
-| 安全&登录 · Security | Enroll an administrator with an authenticator, review sign-ins and end sessions. |
+| 安全&登录 · Security | Review active administrator browser sessions. Sign out one session or all sessions. |
 
 ## Quick start
 
@@ -29,7 +29,7 @@ cd agenux-console
 
 1. Open [the local dashboard](http://127.0.0.1:19463/) in a browser that accepts Secure cookies on loopback. Otherwise use [private HTTPS](docs/install.md#https).
 2. Read `~/.config/agenux-console/operator.key` privately. Enter the key, choose an administrator name and password, and enroll an authenticator. Delete the key file once setup succeeds.
-3. Try **应用接入 → 创建应用** with tenant `default` and resource `agenux`. Use **查看详情 → 编辑服务标签** to assign `coding`. Click the tag to see eligible replicas. The list stays empty until a matching Consumer reports.
+3. Try **应用接入 → 创建应用** with tenant `default` and resource `agenux`. Use **查看详情 → 编辑服务标签** to assign `coding` and confirm with a fresh authenticator code. New applications start with anonymous text chat and no service tags or MCP tools. Click the tag to see eligible replicas. The list stays empty until a matching Consumer reports.
 
 The installer builds this checkout, initializes private configuration and starts Console and its own Unix-only Redis in the foreground. **Ctrl+C stops both.** Restarting Redis invalidates grants and login sessions. Use a separate account for production. The local defaults are placeholders for HTTPS identities.
 
@@ -52,17 +52,23 @@ The installer keeps both Console listeners on loopback. Supply DNS, trusted TLS 
 
 ## Connect a Consumer
 
-1. Configure private HTTPS and check that the Consumer host trusts the certificate and resolves the Console name to a private address. Use an Agenux build with `agenux consumer bind --help`.
+1. Configure private HTTPS and check that the Consumer host trusts the certificate and resolves the Console name to a private address. Use Agenux 1.0.5 or later for this workflow. [Check the installed CLI](docs/install.md#check-the-consumer-cli) with `agenux --version` and `agenux consumer bind --help`.
 2. In **Agent 管理 → Agent Consumer节点 → 生成接入码**, enter a unique name, select `agenux` and confirm with a fresh authenticator code.
-3. On the Consumer host, run the following as the service owner. Replace the path and type the code at the hidden prompt within five minutes.
+3. For a new standalone pool, run the following as the Consumer service owner. Replace the path and type the code at the hidden prompt within five minutes. For the managed Ubuntu service, use the [Agenux deployment guide](https://github.com/leo1394/agenux#first-deploy) instead.
 
 ```sh
 agenux consumer bind --console https://console.example.org --config /path/to/resource.json
 ```
 
-Configure `Runtime`, `Tags` (for example `coding`) and capacity in `resource.json`. For a standalone pool run `agenux consumer start --config /path/to/resource.json`. For a managed Linux service follow the [Agenux deployment guide](https://github.com/leo1394/agenux#first-deploy). Check the node’s audience, replicas and available slots in Console after the first reports.
+`bind` writes `gateway.json` beside `resource.json` and creates the latter if missing. The gateway receives the node credential, audience and allowed Console tenants. In `resource.json`, configure `Runtime` for a registered instance and set `Tags` to `coding`. By default the pool has one replica with two execution slots.
 
-A routed request needs both a matching Consumer audience and a matching Agent tag, alongside tenant and grant checks. The tag filter shows possible matches. Use grant details for actual usage.
+```sh
+agenux consumer start --config /path/to/resource.json
+```
+
+Keep the process running. In another terminal, run `agenux consumer status --config /path/to/resource.json --json`. After the first reports, check the node’s binding, online status, ready replicas and slots in **Agent 管理**.
+
+A routed request needs a matching Consumer audience and at least one tag shared by the grant and the Agent. Dashboard registrations also require an allowed tenant. The tag filter shows possible matches. Use grant details for actual usage.
 
 [Consumer maintenance](docs/reference.md#consumer-maintenance) · [Application registration](docs/reference.md#register-an-application) · [Host tools](docs/reference.md#optional-host-tools) · [Operations](docs/reference.md#operations)
 
