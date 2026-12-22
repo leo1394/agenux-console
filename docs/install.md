@@ -1,0 +1,97 @@
+# Install and operate Agenux Console
+
+[English home](../README.md) · [中文首页](../README.zh-CN.md) · [Configuration reference](reference.md)
+
+Use [install.sh](../install.sh) from a trusted checkout. It runs the [Python installer](../deploy/install.py), builds the checked-out Go source, initializes the issuer once and starts a dedicated Redis and Console. It leaves system packages, existing Redis services, DNS, firewall, Nginx, TLS and the Agenux runtime under your control.
+
+## Choose a mode
+
+| | Foreground | Linux service |
+| --- | --- | --- |
+| First run | `./install.sh` | `./install.sh --systemd --origin https://ai.example.org --console-url https://console.example.org` |
+| Intended use | macOS or Linux trial | Linux host with systemd user services |
+| Stop | Ctrl+C | `systemctl --user stop agenux-console.service` leaves Redis up |
+| Start again | `./install.sh` | `systemctl --user start agenux-console.service` |
+
+Use an unprivileged account with a private home and the default configuration path. The installer refuses root, conflicting ports, unmanaged installations, different modes, mismatched supplied origins and modified unit files. Use separate accounts for trials and deployments. Only one instance can occupy the two loopback ports on a host. For existing installations, external Redis, nonstandard paths or custom listeners, use [manual deployment](reference.md#build-and-run).
+
+### Requirements
+
+- Bash, Python 3.9+, Go 1.23+ and Redis Server 6.2+ on PATH. Git is needed for cloning. The first build needs access to the modules in [go.mod](../go.mod) or a populated Go module cache. A trusted, matching prebuilt executable can replace Go and the build step with `--binary /absolute/path/to/agenux-console`.
+- On macOS with Homebrew, `brew install go redis python` supplies the build and runtime tools. On Linux install the corresponding distribution packages and verify their versions. Console launches its own Redis with TCP disabled. It never uses the distribution service.
+- Use a short home path for Unix sockets. The service account must own its configuration and installation directories. The installer rejects group or world writable directories and symlinks at managed file paths.
+- Run the checks below from a login session as the intended service account. On Linux, `systemctl --user show --property=Version` must succeed for service mode. If it fails, check that a user manager and user bus are available.
+
+```sh
+python3 --version
+go version
+redis-server --version
+./install.sh --help
+```
+
+## Linux deployment
+
+Choose two distinct, lowercase HTTPS origins. Include any nonstandard port. Omit paths, query strings and trailing slashes. The public origin must match the URL applications actually use. The private name must resolve to a private address on each Consumer and its certificate must be trusted there.
+
+```sh
+./install.sh --systemd \
+  --origin https://ai.example.org \
+  --console-url https://console.example.org
+systemctl --user is-enabled agenux-console.service
+systemctl --user is-active agenux-console-redis.service agenux-console.service
+curl -fsS http://127.0.0.1:19463/api/status
+```
+
+Expect `enabled`, two active units and a setup flag. To start the user manager at boot and keep it after logout, have the host administrator enable lingering for the service account where required. Check with `loginctl show-user "$USER" -p Linger`. An administrator can run `loginctl enable-linger ACCOUNT` with the actual account name.
+
+The installer waits for a Redis PING and checks the dashboard and OAuth listeners. These checks do not test external routing, provider login or chat. The [Console unit](../deploy/agenux-console.service) starts its [Redis dependency](../deploy/agenux-console-redis.service). The installer preserves a running Redis during a Console upgrade.
+
+### Files
+
+| Path relative to the account home | Purpose |
+| --- | --- |
+| `.local/bin/agenux-console` | Installed executable, mode 0700 |
+| `.config/agenux-console/issuer.json` | HTTPS origins, listener settings, key material and initial application target, mode 0600 |
+| `.config/agenux-console/operator.key` | Bootstrap key, mode 0600, created only on first initialization |
+| `.config/agenux-console/issuer-state/` | Administrator, application registry, node bindings, restrictions and replay state |
+| `.config/agenux-console/redis/redis.sock` | Dedicated Redis socket, mode 0600. Redis runs without TCP, eviction, RDB saves or AOF. |
+| `.config/agenux-console/introspect.sock` | Private local authorization endpoint |
+| `.config/agenux-console/.install-mode` | Installer ownership and mode marker |
+| `.config/systemd/user/agenux-console*.service` | Linux user units installed in service mode only |
+
+The foreground defaults are `https://localhost:8443` for the AI service and `https://localhost:9444` for the private Console. These are configuration values. The installer starts only the loopback HTTP listeners on 19461 and 19463. Pass both origin options on the first run if you already have TLS endpoints.
+
+## HTTPS
+
+Use two independent server blocks. Keep the private block on a private interface with network access restricted to administrators and trusted Consumer hosts.
+
+1. Copy [console-private.conf](../deploy/console-private.conf), [console-pages.conf](../deploy/console-pages.conf) and [consumer-nodes.conf](../deploy/consumer-nodes.conf) to `/etc/agenux-console/nginx/` on the proxy host. The example assumes Nginx and Console share the host. Include **only** `console-private.conf` once from the `http` context. It includes the other two files inside its server block. Avoid a second wildcard include.
+2. Replace the loopback listen address with the private interface, supply the certificate chain and key paths, and replace the example hostname. With a custom port, update `listen`, the exact `$http_host` check and the allowed browser Origin. Keep `server_name` free of ports. The upstream Host and Origin must continue to match AdminListen.
+3. In the public TLS server for `ai.example.org`, include [consumer-routes.conf](../deploy/consumer-routes.conf). It assumes Console OAuth on 19461 and one local Agenux resource gateway on 19462. Adjust the resource upstream for your topology. Keep the original public URL intact for proof validation. Never include management or node locations here.
+4. Validate with `nginx -t` before reloading Nginx through the host’s service manager. Use the real names below and verify TLS with the normal trust store.
+
+```sh
+curl -fsS https://console.example.org/api/status
+curl -fsS 'https://console.example.org/agents?audience=agenux&tag=coding' -o /dev/null
+curl -sS -o /dev/null -w '%{http_code}\n' https://ai.example.org/api/status
+```
+
+The first request should show the setup flag and the second should load the dashboard shell. The public gateway example should return 404 for the third. Keep cookies, tokens, request bodies and setup credentials out of logs.
+
+## First sign-in and first grant
+
+Read the operator key file privately, away from shared terminals and recordings. At the private Console URL, enter the key, set a username and password and confirm the authenticator code within ten minutes. Delete the key file after enrollment. The key cannot reset an enrolled administrator. Preserve the account and its initialization marker together.
+
+1. Create an application under **应用接入** with the initial `default` tenant and `agenux` resource. Assign the `coding` tag separately and download the public profile. Wait for a new authenticator code between privileged changes.
+2. [Bind a trusted Consumer](../README.md#connect-a-consumer) to `agenux`. Use a matching runtime tag, permit the tenant and start the Consumer. Verify its online status and slots in **Agent 管理**. A Consumer credential belongs to a single machine.
+3. Connect a compatible app using the public profile. Authorize it, send a message and check **授权管理** for the device and its grant. See [application setup](reference.md#dashboard-provisioning) and [routing](reference.md#router-setup) for policy details.
+
+## Updates and recovery
+
+- Back up the private configuration, mode marker and complete `issuer-state` together in protected storage. Stop Console for a consistent copy. Leave Redis running. Exclude sockets and lock files. Keep a copy of the previously working executable and unit files. Restoring stale policies can undo revocations.
+- From the desired checkout run `./install.sh --systemd` again under the same account. A changed binary is replaced atomically. If the service update fails its startup checks, the installer attempts to restore the old binary and restart a previously running Console. This does not roll back state changes. To use a saved compatible build, supply `--binary /absolute/path/to/previous`.
+- If a unit differs, compare it with the templates and review changes manually. If startup fails, check `journalctl --user -u agenux-console.service -u agenux-console-redis.service -n 60`. Keep diagnostics private. If the project directory was only partially initialized, inspect it and recover the original files before retrying. Do not regenerate keys over a live issuer.
+- A Redis process change invalidates grants and administrator sessions. After a Redis failure, start the Redis unit and restart Console. Allow 66 seconds for replay protection after a generation change, then sign in and authorize clients again. A foreground stop also ends Redis.
+- To retire the service, run `systemctl --user disable --now agenux-console.service` and then `systemctl --user stop agenux-console-redis.service`. Remove the two installed unit files after reviewing them, run `systemctl --user daemon-reload` and remove the executable. Retain private state until its backup and retirement policy are settled.
+
+For more detail see [operator access](reference.md#operator-dashboard), [node maintenance](reference.md#consumer-maintenance) and [operations](reference.md#operations).

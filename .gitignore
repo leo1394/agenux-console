@@ -1,0 +1,13 @@
+/agenux-console
+/installer-test/
+.DS_Store
+__pycache__/
+issuer.json
+issuer-state/
+operator.key
+gateway.json
+resource.json
+*.key
+*.pem
+*.rdb
+*.sock

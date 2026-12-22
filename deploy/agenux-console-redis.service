@@ -1,0 +1,8 @@
+[Unit]
+Description=Private Redis for Agenux Console
+
+[Service]
+WorkingDirectory=%h/.config/agenux-console/redis
+ExecStart=@REDIS@ --port 0 --save "" --appendonly no --maxmemory-policy noeviction --unixsocket redis.sock --unixsocketperm 600
+UMask=0077
+NoNewPrivileges=true

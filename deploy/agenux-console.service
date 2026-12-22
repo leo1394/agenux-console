@@ -1,0 +1,17 @@
+[Unit]
+Description=Agenux Console
+Requires=agenux-console-redis.service
+After=agenux-console-redis.service
+PartOf=agenux-console-redis.service
+StartLimitIntervalSec=60
+StartLimitBurst=10
+
+[Service]
+ExecStart=%h/.local/bin/agenux-console %h/.config/agenux-console/issuer.json
+UMask=0077
+NoNewPrivileges=true
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

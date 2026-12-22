@@ -1,0 +1,89 @@
+# Agenux Console
+
+[English](README.md) · [简体中文](README.zh-CN.md)
+
+**Self-hosted authorization and management for [Agenux](https://github.com/leo1394/agenux) Consumers.** Register an application, decide which Agents it can use and trace a device’s grants back to the replicas that handled its requests. One Console can manage Consumers on multiple machines.
+
+[Quick start](#quick-start) · [Deploy](#deploy) · [Connect a Consumer](#connect-a-consumer) · [Operator reference](docs/reference.md) · [Contribute](#contribute)
+
+![Agent management showing one Consumer, one replica and one of two execution slots in use](docs/agents.png)
+
+*The embedded dashboard is in Simplified Chinese. This example uses simulated data. Selecting the application’s `coding` tag also filters by its target resource, `agenux`.*
+
+| Dashboard | What you can do |
+| --- | --- |
+| 应用接入 · Applications | Register a client, export its public SDK profile, assign service tags and approve individual MCP tools. |
+| 授权管理 · Grants | Find a device across applications, inspect individual grants and reported Agent usage, or revoke a single grant. |
+| Agent 管理 · Agents | Bind a Consumer with a five-minute code. Inspect each replica’s slots, queue and tasks waiting for tools. |
+| 安全&登录 · Security | Enroll an administrator with an authenticator, review sign-ins and end sessions. |
+
+## Quick start
+
+On macOS or Linux, use a regular account with Git, Bash, Python 3.9+, Go 1.23+ and `redis-server` 6.2+ on PATH. The Go binary embeds the dashboard. No Node.js build is required.
+
+```sh
+git clone https://github.com/leo1394/agenux-console.git
+cd agenux-console
+./install.sh
+```
+
+1. Open [the local dashboard](http://127.0.0.1:19463/) in a browser that accepts Secure cookies on loopback. Otherwise use [private HTTPS](docs/install.md#https).
+2. Read `~/.config/agenux-console/operator.key` privately. Enter the key, choose an administrator name and password, and enroll an authenticator. Delete the key file once setup succeeds.
+3. Try **应用接入 → 创建应用** with tenant `default` and resource `agenux`. Use **查看详情 → 编辑服务标签** to assign `coding`. Click the tag to see eligible replicas. The list stays empty until a matching Consumer reports.
+
+The installer builds this checkout, initializes private configuration and starts Console and its own Unix-only Redis in the foreground. **Ctrl+C stops both.** Restarting Redis invalidates grants and login sessions. Use a separate account for production. The local defaults are placeholders for HTTPS identities.
+
+## Deploy
+
+For a fresh Linux account with a running systemd user manager, replace both example origins and run this from the checkout. Run as the Console service owner without sudo.
+
+```sh
+./install.sh --systemd --origin https://ai.example.org --console-url https://console.example.org
+```
+
+| Address | Traffic | Upstream |
+| --- | --- | --- |
+| `https://ai.example.org` | Public AI Service URL for applications | [Gateway routes](deploy/consumer-routes.conf) send OAuth to Console on `19461` and chat to Agenux on `19462`. |
+| `https://console.example.org` | Private dashboard and Consumer enrollment, reports and checks | [Private HTTPS example](deploy/console-private.conf) forwards to Console on `19463`. |
+
+The installer keeps both Console listeners on loopback. Supply DNS, trusted TLS certificates and the reverse proxy separately. Keep management routes private. **Agenux runs the Agents and serves chat.** Binding multiple Consumers centralizes authorization and monitoring. Configure traffic routing separately.
+
+[Installation, upgrades and recovery](docs/install.md) · [Manual configuration](docs/reference.md#configure-the-two-services) · [Operator enrollment](docs/reference.md#operator-dashboard)
+
+## Connect a Consumer
+
+1. Configure private HTTPS and check that the Consumer host trusts the certificate and resolves the Console name to a private address. Use an Agenux build with `agenux consumer bind --help`.
+2. In **Agent 管理 → Agent Consumer节点 → 生成接入码**, enter a unique name, select `agenux` and confirm with a fresh authenticator code.
+3. On the Consumer host, run the following as the service owner. Replace the path and type the code at the hidden prompt within five minutes.
+
+```sh
+agenux consumer bind --console https://console.example.org --config /path/to/resource.json
+```
+
+Configure `Runtime`, `Tags` (for example `coding`) and capacity in `resource.json`. For a standalone pool run `agenux consumer start --config /path/to/resource.json`. For a managed Linux service follow the [Agenux deployment guide](https://github.com/leo1394/agenux#first-deploy). Check the node’s audience, replicas and available slots in Console after the first reports.
+
+A routed request needs both a matching Consumer audience and a matching Agent tag, alongside tenant and grant checks. The tag filter shows possible matches. Use grant details for actual usage.
+
+[Consumer maintenance](docs/reference.md#consumer-maintenance) · [Application registration](docs/reference.md#register-an-application) · [Host tools](docs/reference.md#optional-host-tools) · [Operations](docs/reference.md#operations)
+
+## Contribute
+
+Run the Go tests from the project root. The installation tests need Redis and free loopback ports 19461 and 19463. They use temporary home directories. The second Python test runs the unit commands with a simulated systemd user manager.
+
+```sh
+GOWORK=off go test ./...
+python3 tests/install.py
+python3 tests/systemd.py
+```
+
+Maintain shared DPoP verification, the replay store interface and HTTPS transport in [internal/consumersecurity](internal/consumersecurity/). Keep Redis, token lifecycle and authorization policy in Console outside this package. For a security package change, update its `VERSION.txt`, run the tests above and sync the Go files and tests to a separate Agenux checkout. Review the destination for local edits before exporting. Both projects build without the sync script or a sibling checkout.
+
+```sh
+sh scripts/sync-security.sh export ../agenux
+sh scripts/sync-security.sh check ../agenux
+(cd ../agenux && GOWORK=off go test ./...)
+```
+
+[Open an issue](https://github.com/leo1394/agenux-console/issues) with the versions, platform, reproduction steps and expected behavior, or send a focused pull request with a regression test. Keep credentials, device identifiers, private hostnames and configuration files out of public reports.
+
+Licensed under [Apache-2.0](LICENSE). See [NOTICE](NOTICE) for attribution.

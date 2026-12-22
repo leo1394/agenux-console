@@ -1,0 +1,89 @@
+# Agenux Console
+
+[English](README.md) · [简体中文](README.zh-CN.md)
+
+**为 [Agenux](https://github.com/leo1394/agenux) 提供可自托管的授权服务和管理后台。** 在一个 Console 中接入多台机器上的 Consumer，配置应用能使用哪些 Agent，并从设备授权记录追踪实际处理请求的副本。
+
+[本地试用](#本地试用) · [部署服务](#部署服务) · [接入首台-consumer](#接入首台-consumer) · [配置参考](docs/reference.md) · [参与贡献](#参与贡献)
+
+![Agent 管理页面，展示一个 Consumer 下的一个 Agent 副本，两个槽位中已使用一个](docs/agents.png)
+
+*示例使用模拟数据。从应用点击服务标签 `coding` 后，页面同时按绑定资源 `agenux` 和标签筛选。节点 `builder-01` 下有一个 `codex-main` 副本，两个执行槽位中已使用一个。*
+
+| 功能 | 可以做什么 |
+| --- | --- |
+| 应用接入 | 注册应用，导出 SDK 公共配置，分配服务标签，逐项管理 MCP 工具权限。 |
+| 授权管理 | 按设备查找各应用的授权，查看每条授权实际使用的 Agent，单独撤销授权。 |
+| Agent 管理 | 用一次性接入码绑定 Consumer，查看各副本的槽位占用、排队任务和等待工具的任务。 |
+| 安全&登录 | 绑定身份验证器，查看管理员登录记录，结束登录会话。 |
+
+## 本地试用
+
+在 macOS 或 Linux 上使用普通账号，准备好 Git、Bash、Python 3.9+、Go 1.23+ 和 Redis 6.2+。确保命令行能找到 `redis-server`。中文管理界面已嵌入 Go 程序，无需安装 Node.js。
+
+```sh
+git clone https://github.com/leo1394/agenux-console.git
+cd agenux-console
+./install.sh
+```
+
+1. 打开[本机控制台](http://127.0.0.1:19463/)。若浏览器不接受回环地址的 Secure Cookie，请配置[私网 HTTPS](docs/install.md#https)。
+2. 在私密环境下读取 `~/.config/agenux-console/operator.key`。输入初始密钥，设置管理员账号和密码，绑定身份验证器。成功后删除该密钥文件。
+3. 在 **应用接入 → 创建应用** 中选择租户 `default`、目标资源 `agenux`。进入 **查看详情 → 编辑服务标签**，添加 `coding`。点击标签即可查看匹配的副本。尚无匹配的 Consumer 上报时，列表为空。
+
+脚本会从当前源码构建，初始化私有配置，前台启动 Console 和独立的 Redis。Redis 只开放 Unix 套接字。**Ctrl+C 会停止两项服务**，Redis 重启后原授权和登录会话会失效。本地默认域名仅用于试用，正式部署建议使用独立账号。
+
+## 部署服务
+
+在已启用 systemd 用户服务的 Linux 主机上，使用全新的 Console 服务账号进入仓库目录，将两个示例地址换成实际域名后执行。无需 sudo。
+
+```sh
+./install.sh --systemd --origin https://ai.example.org --console-url https://console.example.org
+```
+
+| 地址 | 用途 | 转发规则 |
+| --- | --- | --- |
+| `https://ai.example.org` | 应用使用的 AI Service URL | [公网网关](deploy/consumer-routes.conf)将 OAuth 转给 Console 的 `19461`，将聊天请求转给 Agenux 的 `19462`。 |
+| `https://console.example.org` | 私网管理后台，Consumer 绑定、上报和鉴权 | [私网 HTTPS 示例](deploy/console-private.conf)转给 Console 的 `19463`。 |
+
+Console 的两个端口只监听本机回环地址。请单独配置 DNS、受信任的 TLS 证书和反向代理，管理接口仅向私网开放。**Agenux 负责运行 Agent 和提供聊天服务。** 多台 Consumer 绑定后由 Console 统一鉴权和监控，业务流量路由需单独配置。
+
+[安装、升级与恢复](docs/install.md) · [手动配置](docs/reference.md#configure-the-two-services) · [管理员初始化](docs/reference.md#operator-dashboard)
+
+## 接入首台 Consumer
+
+1. 确认 Consumer 所在机器能把 Console 域名解析到私网地址，并信任其证书。使用 `agenux consumer bind --help` 确认版本支持接入码。
+2. 打开 **Agent 管理 → Agent Consumer节点 → 生成接入码**，输入唯一的节点名，选择绑定资源 `agenux`，用新的管理员动态码确认。
+3. 在 Consumer 主机上，以服务账号执行下方命令。替换域名和配置路径，在隐藏输入提示处输入接入码。接入码五分钟内有效，仅可使用一次。
+
+```sh
+agenux consumer bind --console https://console.example.org --config /path/to/resource.json
+```
+
+在 `resource.json` 中配置运行环境 `Runtime`、服务标签 `Tags`（例如 `coding`）和并发容量。独立运行时使用 `agenux consumer start --config /path/to/resource.json`。Linux 托管服务请按 [Agenux 部署指南](https://github.com/leo1394/agenux#first-deploy)启用。收到上报后，在 Console 核对节点的绑定资源、副本和可用槽位。
+
+路由选择要求 Consumer 的绑定资源和 Agent 的服务标签同时匹配，且仍需通过租户与授权检查。筛选结果列出可匹配的副本，实际使用记录可在授权详情中查看。
+
+[节点维护](docs/reference.md#consumer-maintenance) · [应用注册](docs/reference.md#register-an-application) · [宿主工具](docs/reference.md#optional-host-tools) · [日常运维](docs/reference.md#operations)
+
+## 参与贡献
+
+在仓库根目录运行测试。安装测试会使用临时用户目录，需要本机已安装 Redis，且回环端口 19461 和 19463 空闲。第二个 Python 测试会模拟 systemd 用户服务管理器，并执行服务文件中的启动命令。
+
+```sh
+GOWORK=off go test ./...
+python3 tests/install.py
+python3 tests/systemd.py
+```
+
+共享的 DPoP 校验、防重放存储接口和 HTTPS 传输逻辑统一在 [internal/consumersecurity](internal/consumersecurity/) 维护。Redis 实现、令牌生命周期和授权策略由 Console 在包外处理。修改共享包时，更新包内的 `VERSION.txt`，运行上述测试，再把 Go 源码和测试同步到 Agenux 仓库。导出前先检查目标目录有无本地修改。两个项目独立构建时都无需运行同步脚本或检出另一个仓库。
+
+```sh
+sh scripts/sync-security.sh export ../agenux
+sh scripts/sync-security.sh check ../agenux
+(cd ../agenux && GOWORK=off go test ./...)
+```
+
+欢迎[提交问题](https://github.com/leo1394/agenux-console/issues)，附上版本、平台、复现步骤和预期行为。提交代码时请聚焦一个改动并附回归测试。公开内容中请移除凭据、设备标识、私网主机名和配置文件。
+
+项目采用 [Apache-2.0](LICENSE) 许可证。上游署名见 [NOTICE](NOTICE)。
