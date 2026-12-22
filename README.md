@@ -4,7 +4,7 @@
 
 **Self-hosted authorization and management for [Agenux](https://github.com/leo1394/agenux) Consumers.** Register an application, decide which Agents it can use and trace a device’s grants back to the replicas that handled its requests. One Console can manage Consumers on multiple machines.
 
-[Quick start](#quick-start) · [Deploy](#deploy) · [Connect a Consumer](#connect-a-consumer) · [Operator reference](docs/reference.md) · [Contribute](#contribute)
+[Quick start](#quick-start) · [Binary downloads](#binary-downloads) · [Deploy](#deploy) · [Connect a Consumer](#connect-a-consumer) · [Operator reference](docs/reference.md) · [Contribute](#contribute)
 
 ![Agent management showing one Consumer, one replica and one of two execution slots in use](docs/agents.png)
 
@@ -19,26 +19,37 @@
 
 ## Quick start
 
-On macOS or Linux, use a regular account with Git, Bash, Python 3.9+, Go 1.23+ and `redis-server` 6.2+ on PATH. The Go binary embeds the dashboard. No Node.js build is required.
+Run as a regular user with Bash, curl, Python 3.9+ and `redis-server` 6.2+ on PATH. The installer detects Linux or macOS and your CPU architecture, downloads the latest stable build and verifies its SHA-256 before unpacking. No Git, Go or Node.js is required.
 
 ```sh
-git clone https://github.com/leo1394/agenux-console.git
-cd agenux-console
-./install.sh
+curl -fsSL https://github.com/leo1394/agenux-console/releases/latest/download/install.sh | bash
 ```
 
 1. Open [the local dashboard](http://127.0.0.1:19463/) in a browser that accepts Secure cookies on loopback. Otherwise use [private HTTPS](docs/install.md#https).
 2. Read `~/.config/agenux-console/operator.key` privately. Enter the key, choose an administrator name and password, and enroll an authenticator. Delete the key file once setup succeeds.
 3. Try **应用接入 → 创建应用** with tenant `default` and resource `agenux`. Use **查看详情 → 编辑服务标签** to assign `coding` and confirm with a fresh authenticator code. New applications start with anonymous text chat and no service tags or MCP tools. Click the tag to see eligible replicas. The list stays empty until a matching Consumer reports.
 
-The installer builds this checkout, initializes private configuration and starts Console and its own Unix-only Redis in the foreground. **Ctrl+C stops both.** Restarting Redis invalidates grants and login sessions. Use a separate account for production. The local defaults are placeholders for HTTPS identities.
+The installer writes `~/.local/bin/agenux-console`, initializes private configuration and starts Console and its own Unix-only Redis in the foreground. **Ctrl+C stops both.** Restarting Redis invalidates grants and login sessions. Use a separate account for production. The local defaults are placeholders for HTTPS identities.
+
+## Binary downloads
+
+| v0.0.1 | x86-64 | ARM64 |
+| --- | --- | --- |
+| Linux | [amd64](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_linux_amd64.tar.gz) | [arm64](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_linux_arm64.tar.gz) |
+| macOS | [amd64 · Intel](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_darwin_amd64.tar.gz) | [arm64 · Apple Silicon](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_darwin_arm64.tar.gz) |
+
+[Release notes](https://github.com/leo1394/agenux-console/releases/tag/v0.0.1) · [SHA256SUMS](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/SHA256SUMS) · [Offline and source installs](docs/install.md#offline-and-source-installs)
+
+Verify the archive, extract it and run `./install.sh` inside the package for offline installation. You can also use the packaged `agenux-console` executable directly. To build from a source checkout, run `./install.sh --source`.
 
 ## Deploy
 
-For a fresh Linux account with a running systemd user manager, replace both example origins and run this from the checkout. Run as the Console service owner without sudo.
+For a fresh Linux account with a running systemd user manager, replace both example origins. Run as the Console service owner without sudo.
 
 ```sh
-./install.sh --systemd --origin https://ai.example.org --console-url https://console.example.org
+curl -fsSL https://github.com/leo1394/agenux-console/releases/latest/download/install.sh | bash -s -- --systemd \
+  --origin https://ai.example.org \
+  --console-url https://console.example.org
 ```
 
 | Address | Traffic | Upstream |
@@ -74,7 +85,7 @@ A routed request needs a matching Consumer audience and at least one tag shared 
 
 ## Contribute
 
-Run the Go tests from the project root. The installation tests need Redis and free loopback ports 19461 and 19463. They use temporary home directories. The second Python test runs the unit commands with a simulated systemd user manager.
+Use Go 1.23+ to run tests from the project root. The installation tests need Redis and free loopback ports 19461 and 19463. They use temporary home directories. The second Python test runs the unit commands with a simulated systemd user manager.
 
 ```sh
 GOWORK=off go test ./...

@@ -6,6 +6,8 @@ Agenux Console (`agenux-console`) handles device registration, browser login, to
 
 ## Build and run
 
+For prebuilt packages, see [binary downloads](../README.md#binary-downloads) and [installation modes](install.md#choose-a-mode). The packaged executable supports `agenux-console --version`. A plain `go build` reports `dev` unless the version is set at link time.
+
 The issuer builds independently. Console maintains the [shared security package](../internal/consumersecurity/) and Agenux includes a versioned copy. Run `GOWORK=off go test ./...` to verify Console without a workspace. Go 1.24 or later enables hybrid TLS, and Go 1.23 supports compatibility mode.
 
 ```sh
@@ -13,6 +15,8 @@ cd agenux-console
 go build -o ./agenux-console ./cmd/agenux-console
 ./agenux-console /etc/agenux-console/issuer.json
 ```
+
+To prepare a release, set `VERSION.txt` and run `python3 scripts/release.py --update-pins` from a clean source checkout. Review and commit the updated installer hashes before tagging. Use `python3 tests/release.py` to check the archives and exercise the native installer with simulated downloads. Publish the four archives, `install.sh` and `SHA256SUMS` from `dist/v<version>/` together. The installer pins depend on the build toolchain and package contents.
 
 Run the matching Agenux build as a separate service. Use the [Router setup](#router-setup) for one or more replicas or the [direct setup](#direct-setup) for a standalone Consumer. Use distinct unprivileged service accounts for Console and Agenux and non-overlapping state directories (0700). All JSON files must be private regular files (0600). Run one writer per state directory. Store keys outside source control.
 

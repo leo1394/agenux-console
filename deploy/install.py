@@ -228,7 +228,10 @@ def install(options, redis):
             shutil.copyfile(options.binary, candidate)
         else:
             print("Building Agenux Console...", flush=True)
-            subprocess.run(["go", "build", "-mod=readonly", "-trimpath", "-o", str(candidate),
+            version = (ROOT / "VERSION.txt").read_text().strip()
+            require(re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", version), "Invalid VERSION.txt")
+            subprocess.run(["go", "build", "-mod=readonly", "-trimpath",
+                            "-ldflags", f"-X main.version={version}", "-o", str(candidate),
                             "./cmd/agenux-console"], cwd=ROOT, env=dict(os.environ, GOWORK="off"), check=True)
         candidate.chmod(0o700)
         if fresh:

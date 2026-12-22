@@ -2,7 +2,19 @@
 
 [English home](../README.md) · [中文首页](../README.zh-CN.md) · [Configuration reference](reference.md)
 
-Use [install.sh](../install.sh) from a trusted checkout. It runs the [Python installer](../deploy/install.py), builds the checked-out Go source, initializes the issuer once and starts a dedicated Redis and Console. It leaves system packages, existing Redis services, DNS, firewall, Nginx, TLS and the Agenux runtime under your control.
+The standalone [release installer](https://github.com/leo1394/agenux-console/releases/latest/download/install.sh) selects a Linux or macOS archive for amd64 or arm64 and verifies the SHA-256 embedded in the script before unpacking. The packaged [Python installer](../deploy/install.py) initializes the issuer once and starts a dedicated Redis and Console. It leaves system packages, existing Redis services, DNS, firewall, Nginx, TLS and the Agenux runtime under your control.
+
+## Download the installer
+
+Save the script in a fresh directory so you can inspect it before running it. Each copy selects one specific version. Use the [latest release](https://github.com/leo1394/agenux-console/releases/latest/download/install.sh) for future upgrades or pin v0.0.1 as shown.
+
+```sh
+curl -fsSL https://github.com/leo1394/agenux-console/releases/download/v0.0.1/install.sh -o install.sh
+chmod 700 install.sh
+./install.sh --help
+```
+
+The online script fetches its archive on every run. Keep an extracted archive for offline use. Check the installed executable with `~/.local/bin/agenux-console --version`. The macOS packages do not carry a Developer ID signature or notarization.
 
 ## Choose a mode
 
@@ -17,17 +29,43 @@ Use an unprivileged account with a private home and the default configuration pa
 
 ### Requirements
 
-- Bash, Python 3.9+, Go 1.23+ and Redis Server 6.2+ on PATH. Git is needed for cloning. The first build needs access to the modules in [go.mod](../go.mod) or a populated Go module cache. A trusted, matching prebuilt executable can replace Go and the build step with `--binary /absolute/path/to/agenux-console`.
-- On macOS with Homebrew, `brew install go redis python` supplies the build and runtime tools. On Linux install the corresponding distribution packages and verify their versions. Console launches its own Redis with TCP disabled. It never uses the distribution service.
+- Bash, Python 3.9+ and Redis Server 6.2+ on PATH. Online installation also requires curl and access to GitHub release assets over HTTPS.
+- On macOS with Homebrew, `brew install redis python` supplies the runtime tools. On Linux install the corresponding distribution packages and verify their versions. Console launches its own Redis with TCP disabled. It never uses the distribution service.
 - Use a short home path for Unix sockets. The service account must own its configuration and installation directories. The installer rejects group or world writable directories and symlinks at managed file paths.
 - Run the checks below from a login session as the intended service account. On Linux, `systemctl --user show --property=Version` must succeed for service mode. If it fails, check that a user manager and user bus are available.
 
 ```sh
 python3 --version
-go version
+curl --version
 redis-server --version
 ./install.sh --help
 ```
+
+## Offline and source installs
+
+For an offline host, transfer the [matching archive](../README.md#binary-downloads) and [SHA256SUMS](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/SHA256SUMS). The example below uses Linux amd64. Substitute `linux_arm64`, `darwin_amd64` or `darwin_arm64` as appropriate. Check the hash before extracting. On macOS use `shasum -a 256 -c -` in place of `sha256sum -c -`.
+
+```sh
+set -e
+name=agenux-console_0.0.1_linux_amd64
+grep -F "  $name.tar.gz" SHA256SUMS | sha256sum -c -
+tar -xzf "$name.tar.gz"
+cd "$name"
+./agenux-console --version
+./install.sh
+```
+
+Each archive includes a local-only installer, the server with embedded dashboard, systemd user units, Nginx examples, license and third-party notices. Use the same `--systemd` and origin options below for persistent installation. If you manage Redis and startup yourself, use the executable with the [manual setup](reference.md#binding-consumers-on-other-machines).
+
+To build a checkout, use Git and Go 1.23+ with access to the modules in [go.mod](../go.mod) or a populated module cache.
+
+```sh
+git clone https://github.com/leo1394/agenux-console.git
+cd agenux-console
+./install.sh --source
+```
+
+In a source checkout, `./install.sh` defaults to the release pinned in that checkout. Use `--source` to include local changes or `--binary /absolute/path/to/agenux-console` for an executable you have already verified. Both local modes skip the release download.
 
 ## Linux deployment
 
@@ -93,7 +131,7 @@ Read the operator key file privately, away from shared terminals and recordings.
 ## Updates and recovery
 
 - Back up the private configuration, mode marker and complete `issuer-state` together in protected storage. Stop Console for a consistent copy. Leave Redis running. Exclude sockets and lock files. Keep a copy of the previously working executable and unit files. Restoring stale policies can undo revocations.
-- From the desired checkout run `./install.sh --systemd` again under the same account. A changed binary is replaced atomically. If the service update fails its startup checks and there was a previous binary, the installer attempts to restore it and restart a previously running Console. On a first installation there is no prior binary to restore. An unchanged, active service remains running, so restart it explicitly with `systemctl --user restart agenux-console.service` after editing `issuer.json`. This does not roll back state changes. To use a saved compatible build, supply `--binary /absolute/path/to/previous`.
+- Download the new release installer or extract the new archive and run `./install.sh --systemd` again under the same account. A changed binary is replaced atomically. If the service update fails its startup checks and there was a previous binary, the installer attempts to restore it and restart a previously running Console. On a first installation there is no prior binary to restore. An unchanged, active service remains running, so restart it explicitly with `systemctl --user restart agenux-console.service` after editing `issuer.json`. This does not roll back state changes. To use a saved compatible build, run `./install.sh --systemd --binary /absolute/path/to/previous` from a source checkout.
 - If a unit differs, compare it with the templates and review changes manually. If startup fails, check `journalctl --user -u agenux-console.service -u agenux-console-redis.service -n 60`. Keep diagnostics private. If the project directory was only partially initialized, inspect it and recover the original files before retrying. Do not regenerate keys over a live issuer.
 - The Redis unit has no automatic restart. A Redis process change invalidates grants and administrator sessions. After a Redis failure, start the Redis unit and restart Console. Allow 66 seconds for replay protection after a generation change, then sign in and authorize clients again. A foreground stop also ends Redis.
 - To retire the service, run `systemctl --user disable --now agenux-console.service` and then `systemctl --user stop agenux-console-redis.service`. Remove the two installed unit files after reviewing them, run `systemctl --user daemon-reload` and remove the executable. Retain private state until its backup and retirement policy are settled.

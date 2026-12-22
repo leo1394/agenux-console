@@ -14,7 +14,13 @@ import (
     auth "agenux-console/internal/consumerauth"
 )
 
+var version="dev"
+
 func main(){
+    if len(os.Args)==2&&(os.Args[1]=="--version"||os.Args[1]=="version"){
+        fmt.Println("agenux-console",version)
+        return
+    }
     if len(os.Args)>1&&os.Args[1]=="init"{
         if err:=initConsole(os.Args[2:]);err!=nil{log.Fatal(err)}
         return
@@ -36,7 +42,7 @@ func main(){
         fmt.Println("Operator key (save privately):",key)
         return
     }
-    if len(os.Args)!=2 && len(os.Args)!=5{log.Fatal("usage: agenux-console init [--config FILE] | node | client-id | admin-key | CONFIG [block grant|device|subject ID]")}
+    if len(os.Args)!=2 && len(os.Args)!=5{log.Fatal("usage: agenux-console --version | init [--config FILE] | node | client-id | admin-key | CONFIG [block grant|device|subject ID]")}
     var c auth.Config
     if err:=security.ReadConfig(os.Args[1],&c);err!=nil{log.Fatalf("%v (service assignment requires AgentTags, AgentIDs is unsupported)",err)}
     if len(os.Args)==5{

@@ -15,7 +15,7 @@ with tempfile.TemporaryDirectory(prefix="agx-", dir="/tmp") as tmp:
     env = dict(os.environ, HOME=tmp, GOWORK="off", GOCACHE=subprocess.check_output(
         ["go", "env", "GOCACHE"], text=True).strip(), GOMODCACHE=subprocess.check_output(
         ["go", "env", "GOMODCACHE"], text=True).strip())
-    command = [str(ROOT / "install.sh")]
+    command = [str(ROOT / "install.sh"), "--source"]
     log = home / "output"
 
     def fail(*args):
@@ -63,7 +63,9 @@ with tempfile.TemporaryDirectory(prefix="agx-", dir="/tmp") as tmp:
     assert key.read_bytes().strip() not in log.read_bytes()
     key.unlink()
     binary = home / ".local/bin/agenux-console"
-    command.extend(["--binary", str(binary)])
+    assert subprocess.check_output([binary, "--version"], text=True).strip() == (
+        "agenux-console " + (ROOT / "VERSION.txt").read_text().strip())
+    command[1:] = ["--binary", str(binary)]
     fail("--origin", "https://changed.example.org")
     fail("--systemd")
     run()

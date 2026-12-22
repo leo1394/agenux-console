@@ -11,3 +11,5 @@ resource.json
 *.pem
 *.rdb
 *.sock
+
+/dist/

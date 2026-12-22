@@ -4,7 +4,7 @@
 
 **为 [Agenux](https://github.com/leo1394/agenux) 提供可自托管的授权服务和管理后台。** 在一个 Console 中接入多台机器上的 Consumer，配置应用能使用哪些 Agent，并从设备授权记录追踪实际处理请求的副本。
 
-[本地试用](#本地试用) · [部署服务](#部署服务) · [接入首台-consumer](#接入首台-consumer) · [配置参考](docs/reference.md) · [参与贡献](#参与贡献)
+[本地试用](#本地试用) · [下载二进制包](#下载二进制包) · [部署服务](#部署服务) · [接入首台-consumer](#接入首台-consumer) · [配置参考](docs/reference.md) · [参与贡献](#参与贡献)
 
 ![Agent 管理页面，展示一个 Consumer 下的一个 Agent 副本，两个槽位中已使用一个](docs/agents.png)
 
@@ -19,26 +19,37 @@
 
 ## 本地试用
 
-在 macOS 或 Linux 上使用普通账号，准备好 Git、Bash、Python 3.9+、Go 1.23+ 和 Redis 6.2+。确保命令行能找到 `redis-server`。中文管理界面已嵌入 Go 程序，无需安装 Node.js。
+使用普通账号运行以下命令。需要 Bash、curl、Python 3.9+ 和 `redis-server` 6.2+。安装脚本会识别 Linux 或 macOS 及 CPU 架构，下载最新稳定版并在解压前核对 SHA-256。无需 Git、Go 或 Node.js。
 
 ```sh
-git clone https://github.com/leo1394/agenux-console.git
-cd agenux-console
-./install.sh
+curl -fsSL https://github.com/leo1394/agenux-console/releases/latest/download/install.sh | bash
 ```
 
 1. 打开[本机控制台](http://127.0.0.1:19463/)。若浏览器不接受回环地址的 Secure Cookie，请配置[私网 HTTPS](docs/install.md#https)。
 2. 在私密环境下读取 `~/.config/agenux-console/operator.key`。输入初始密钥，设置管理员账号和密码，绑定身份验证器。成功后删除该密钥文件。
 3. 在 **应用接入 → 创建应用** 中选择租户 `default`、目标资源 `agenux`。进入 **查看详情 → 编辑服务标签**，添加 `coding` 并用新的管理员动态码确认。新应用默认只允许匿名文本对话，没有服务标签和 MCP 工具权限。点击标签即可查看匹配的副本。尚无匹配的 Consumer 上报时，列表为空。
 
-脚本会从当前源码构建，初始化私有配置，前台启动 Console 和独立的 Redis。Redis 只开放 Unix 套接字。**Ctrl+C 会停止两项服务**，Redis 重启后原授权和登录会话会失效。本地默认域名仅用于试用，正式部署建议使用独立账号。
+脚本将程序安装到 `~/.local/bin/agenux-console`，初始化私有配置，前台启动 Console 和独立的 Redis。Redis 只开放 Unix 套接字。**Ctrl+C 会停止两项服务**，Redis 重启后原授权和登录会话会失效。本地默认域名仅用于试用，正式部署建议使用独立账号。
+
+## 下载二进制包
+
+| v0.0.1 | x86-64 | ARM64 |
+| --- | --- | --- |
+| Linux | [amd64](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_linux_amd64.tar.gz) | [arm64](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_linux_arm64.tar.gz) |
+| macOS | [amd64 · Intel](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_darwin_amd64.tar.gz) | [arm64 · Apple Silicon](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_darwin_arm64.tar.gz) |
+
+[发布说明](https://github.com/leo1394/agenux-console/releases/tag/v0.0.1) · [SHA256SUMS](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/SHA256SUMS) · [离线安装与源码构建](docs/install.md#offline-and-source-installs)
+
+下载并核对校验值后，解压并进入包目录，执行 `./install.sh` 即可离线安装。仅需可执行文件时，可直接使用包内的 `agenux-console`。在源码仓库中运行 `./install.sh --source` 可从当前代码构建。
 
 ## 部署服务
 
-在已启用 systemd 用户服务的 Linux 主机上，使用全新的 Console 服务账号进入仓库目录，将两个示例地址换成实际域名后执行。无需 sudo。
+在已启用 systemd 用户服务的 Linux 主机上，使用全新的 Console 服务账号，将两个示例地址换成实际域名后执行。无需 sudo。
 
 ```sh
-./install.sh --systemd --origin https://ai.example.org --console-url https://console.example.org
+curl -fsSL https://github.com/leo1394/agenux-console/releases/latest/download/install.sh | bash -s -- --systemd \
+  --origin https://ai.example.org \
+  --console-url https://console.example.org
 ```
 
 | 地址 | 用途 | 转发规则 |
@@ -74,7 +85,7 @@ agenux consumer start --config /path/to/resource.json
 
 ## 参与贡献
 
-在仓库根目录运行测试。安装测试会使用临时用户目录，需要本机已安装 Redis，且回环端口 19461 和 19463 空闲。第二个 Python 测试会模拟 systemd 用户服务管理器，并执行服务文件中的启动命令。
+使用 Go 1.23+ 在仓库根目录运行测试。安装测试会使用临时用户目录，需要本机已安装 Redis，且回环端口 19461 和 19463 空闲。第二个 Python 测试会模拟 systemd 用户服务管理器，并执行服务文件中的启动命令。
 
 ```sh
 GOWORK=off go test ./...
