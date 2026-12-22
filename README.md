@@ -33,12 +33,12 @@ The installer writes `~/.local/bin/agenux-console`, initializes private configur
 
 ## Binary downloads
 
-| v0.0.1 | x86-64 | ARM64 |
+| v0.0.2 | x86-64 | ARM64 |
 | --- | --- | --- |
-| Linux | [amd64](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_linux_amd64.tar.gz) | [arm64](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_linux_arm64.tar.gz) |
-| macOS | [amd64 · Intel](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_darwin_amd64.tar.gz) | [arm64 · Apple Silicon](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_darwin_arm64.tar.gz) |
+| Linux | [amd64](https://github.com/leo1394/agenux-console/releases/download/v0.0.2/agenux-console_0.0.2_linux_amd64.tar.gz) | [arm64](https://github.com/leo1394/agenux-console/releases/download/v0.0.2/agenux-console_0.0.2_linux_arm64.tar.gz) |
+| macOS | [amd64 · Intel](https://github.com/leo1394/agenux-console/releases/download/v0.0.2/agenux-console_0.0.2_darwin_amd64.tar.gz) | [arm64 · Apple Silicon](https://github.com/leo1394/agenux-console/releases/download/v0.0.2/agenux-console_0.0.2_darwin_arm64.tar.gz) |
 
-[Release notes](https://github.com/leo1394/agenux-console/releases/tag/v0.0.1) · [SHA256SUMS](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/SHA256SUMS) · [Offline and source installs](docs/install.md#offline-and-source-installs)
+[Release notes](https://github.com/leo1394/agenux-console/releases/tag/v0.0.2) · [SHA256SUMS](https://github.com/leo1394/agenux-console/releases/download/v0.0.2/SHA256SUMS) · [Offline and source installs](docs/install.md#offline-and-source-installs)
 
 Verify the archive, extract it and run `./install.sh` inside the package for offline installation. You can also use the packaged `agenux-console` executable directly. To build from a source checkout, run `./install.sh --source`.
 
@@ -60,6 +60,16 @@ curl -fsSL https://github.com/leo1394/agenux-console/releases/latest/download/in
 The installer keeps both Console listeners on loopback. Supply DNS, trusted TLS certificates and the reverse proxy separately. Keep management routes private. **Agenux runs the Agents and serves chat.** Binding multiple Consumers centralizes authorization and monitoring. Configure traffic routing separately.
 
 [Installation, upgrades and recovery](docs/install.md) · [Manual configuration](docs/reference.md#configure-the-two-services) · [Operator enrollment](docs/reference.md#operator-dashboard)
+
+## Upgrade a running Console
+
+Run the [updated installer](install.sh) as the Linux user who owns the running systemd service. This also works with custom service names, paths and loopback ports.
+
+```sh
+curl -fsSL https://github.com/leo1394/agenux-console/releases/latest/download/install.sh | bash -s -- --upgrade
+```
+
+Add `--check` for read-only discovery or `--service my-console.service` to select an instance. The installer backs up the current deployment and replaces only the executable. It restarts Console only if the binary changes. Redis stays running. See [in-place upgrades](docs/install.md#in-place-upgrades) for the single-command download and recovery steps.
 
 ## Connect a Consumer
 
@@ -85,12 +95,13 @@ A routed request needs a matching Consumer audience and at least one tag shared 
 
 ## Contribute
 
-Use Go 1.23+ to run tests from the project root. The installation tests need Redis and free loopback ports 19461 and 19463. They use temporary home directories. The second Python test runs the unit commands with a simulated systemd user manager.
+Use Go 1.23+ to run tests from the project root. The installation tests need Redis and free loopback ports 19461 and 19463. They use temporary home directories. The service and upgrade tests use a simulated systemd user manager with real Console and Redis processes.
 
 ```sh
 GOWORK=off go test ./...
 python3 tests/install.py
 python3 tests/systemd.py
+python3 tests/upgrade.py
 ```
 
 Maintain shared DPoP verification, the replay store interface and HTTPS transport in [internal/consumersecurity](internal/consumersecurity/). Keep Redis, token lifecycle and authorization policy in Console outside this package. For a security package change, update its `VERSION.txt`, run the tests above and sync the Go files and tests to a separate Agenux checkout. Review the destination for local edits before exporting. Both projects build without the sync script or a sibling checkout.

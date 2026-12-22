@@ -33,12 +33,12 @@ curl -fsSL https://github.com/leo1394/agenux-console/releases/latest/download/in
 
 ## 下载二进制包
 
-| v0.0.1 | x86-64 | ARM64 |
+| v0.0.2 | x86-64 | ARM64 |
 | --- | --- | --- |
-| Linux | [amd64](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_linux_amd64.tar.gz) | [arm64](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_linux_arm64.tar.gz) |
-| macOS | [amd64 · Intel](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_darwin_amd64.tar.gz) | [arm64 · Apple Silicon](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/agenux-console_0.0.1_darwin_arm64.tar.gz) |
+| Linux | [amd64](https://github.com/leo1394/agenux-console/releases/download/v0.0.2/agenux-console_0.0.2_linux_amd64.tar.gz) | [arm64](https://github.com/leo1394/agenux-console/releases/download/v0.0.2/agenux-console_0.0.2_linux_arm64.tar.gz) |
+| macOS | [amd64 · Intel](https://github.com/leo1394/agenux-console/releases/download/v0.0.2/agenux-console_0.0.2_darwin_amd64.tar.gz) | [arm64 · Apple Silicon](https://github.com/leo1394/agenux-console/releases/download/v0.0.2/agenux-console_0.0.2_darwin_arm64.tar.gz) |
 
-[发布说明](https://github.com/leo1394/agenux-console/releases/tag/v0.0.1) · [SHA256SUMS](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/SHA256SUMS) · [离线安装与源码构建](docs/install.md#offline-and-source-installs)
+[发布说明](https://github.com/leo1394/agenux-console/releases/tag/v0.0.2) · [SHA256SUMS](https://github.com/leo1394/agenux-console/releases/download/v0.0.2/SHA256SUMS) · [离线安装与源码构建](docs/install.md#offline-and-source-installs)
 
 下载并核对校验值后，解压并进入包目录，执行 `./install.sh` 即可离线安装。仅需可执行文件时，可直接使用包内的 `agenux-console`。在源码仓库中运行 `./install.sh --source` 可从当前代码构建。
 
@@ -60,6 +60,16 @@ curl -fsSL https://github.com/leo1394/agenux-console/releases/latest/download/in
 Console 的两个端口只监听本机回环地址。请单独配置 DNS、受信任的 TLS 证书和反向代理，管理接口仅向私网开放。**Agenux 负责运行 Agent 和提供聊天服务。** 多台 Consumer 绑定后由 Console 统一鉴权和监控，业务流量路由需单独配置。
 
 [安装、升级与恢复](docs/install.md) · [手动配置](docs/reference.md#configure-the-two-services) · [管理员初始化](docs/reference.md#operator-dashboard)
+
+## 原地升级
+
+使用运行 Console 的 Linux 服务账号执行[新版安装脚本](install.sh)。脚本会自动识别正在运行的 systemd 用户服务，支持自定义服务名、安装路径和回环端口。
+
+```sh
+curl -fsSL https://github.com/leo1394/agenux-console/releases/latest/download/install.sh | bash -s -- --upgrade
+```
+
+加 `--check` 可只读预检。存在多个实例时，用 `--service my-console.service` 指定目标。程序有变化时，脚本先备份，再原地替换可执行文件并重启该 Console。保留原配置、数据和服务定义，Redis 持续运行。在线升级命令与恢复步骤见[原地升级说明](docs/install.md#in-place-upgrades)。
 
 ## 接入首台 Consumer
 
@@ -85,12 +95,13 @@ agenux consumer start --config /path/to/resource.json
 
 ## 参与贡献
 
-使用 Go 1.23+ 在仓库根目录运行测试。安装测试会使用临时用户目录，需要本机已安装 Redis，且回环端口 19461 和 19463 空闲。第二个 Python 测试会模拟 systemd 用户服务管理器，并执行服务文件中的启动命令。
+使用 Go 1.23+ 在仓库根目录运行测试。安装测试会使用临时用户目录，需要本机已安装 Redis，且回环端口 19461 和 19463 空闲。服务与升级测试会模拟 systemd 用户服务管理器，运行真实的 Console 和 Redis 进程。
 
 ```sh
 GOWORK=off go test ./...
 python3 tests/install.py
 python3 tests/systemd.py
+python3 tests/upgrade.py
 ```
 
 共享的 DPoP 校验、防重放存储接口和 HTTPS 传输逻辑统一在 [internal/consumersecurity](internal/consumersecurity/) 维护。Redis 实现、令牌生命周期和授权策略由 Console 在包外处理。修改共享包时，更新包内的 `VERSION.txt`，运行上述测试，再把 Go 源码和测试同步到 Agenux 仓库。导出前先检查目标目录有无本地修改。两个项目独立构建时都无需运行同步脚本或检出另一个仓库。

@@ -34,6 +34,9 @@ with tempfile.TemporaryDirectory(prefix="agx-rel-", dir="/tmp") as temp:
                              "deploy/agenux-console.service", "deploy/agenux-console-redis.service"):
                 assert archive.extractfile(name + "/" + filename).read() == (ROOT / filename).read_bytes()
             assert archive.getmember(name + "/install.sh").mode == 0o755
+            offline = archive.extractfile(name + "/install.sh").read()
+            help_text = subprocess.check_output(["bash", "-s", "--", "--help"], input=offline)
+            assert b"--upgrade" in help_text and b"use the bundled release" in help_text
             assert archive.getmember(name + "/agenux-console").mode == 0o755
             executable = home / target
             executable.write_bytes(archive.extractfile(name + "/agenux-console").read())

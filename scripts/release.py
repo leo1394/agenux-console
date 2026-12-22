@@ -20,12 +20,17 @@ FILES = ("LICENSE", "NOTICE", "VERSION.txt", "deploy/install.py",
          "deploy/agenux-console.service", "deploy/agenux-console-redis.service",
          "deploy/console-pages.conf", "deploy/console-private.conf",
          "deploy/consumer-nodes.conf", "deploy/consumer-routes.conf")
-OFFLINE = b'''#!/usr/bin/env bash
-set -euo pipefail
-umask 077
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
-exec python3 -I deploy/install.py --binary "$PWD/agenux-console" "$@"
-'''
+
+
+def installer(text, hashes):
+    # The offline copy uses the bundled binary. Exclude the archive's own hash.
+    pins = f'VERSION = "{VERSION}"\nSHA256 = {{\n'
+    pins += "".join(f'    "{target}": "{digest}",\n' for target, digest in hashes.items())
+    pins += "}"
+    updated, count = re.subn(r'(?ms)^VERSION = "[^"]+"\nSHA256 = \{.*?^\}', pins, text)
+    if count != 1:
+        raise SystemExit("Missing installer pin block")
+    return updated
 
 
 def go(*args, env=ENV):
@@ -75,7 +80,9 @@ def main():
         raise SystemExit("Invalid VERSION.txt")
     OUT.mkdir(parents=True, exist_ok=True)
     files = {name: (ROOT / name).read_bytes() for name in FILES}
-    files["install.sh"] = OFFLINE
+    script = ROOT / "install.sh"
+    text = script.read_text()
+    files["install.sh"] = installer(text, {}).encode()
     files["THIRD_PARTY_NOTICES.txt"] = licenses()
     hashes = {}
     sums = []
@@ -91,22 +98,17 @@ def main():
             for setting in ("GOOS=" + system, "GOARCH=" + arch, "CGO_ENABLED=0"):
                 if setting not in metadata:
                     raise SystemExit(f"Missing {setting}")
-            path = OUT / f"agenux-console_{VERSION}_{target}.tar.gz"
+            path = Path(tmp) / f"agenux-console_{VERSION}_{target}.tar.gz"
             archive(path, {**files, "agenux-console": binary.read_bytes()})
             hashes[target] = hashlib.sha256(path.read_bytes()).hexdigest()
             sums.append(f"{hashes[target]}  {path.name}")
-    script = ROOT / "install.sh"
-    text = script.read_text()
-    pins = f'VERSION = "{VERSION}"\nSHA256 = {{\n'
-    pins += "".join(f'    "{target}": "{digest}",\n' for target, digest in hashes.items())
-    pins += "}"
-    updated, count = re.subn(r'(?ms)^VERSION = "[^"]+"\nSHA256 = \{.*?^\}', pins, text)
-    if count != 1:
-        raise SystemExit("Missing installer pin block")
-    if text != updated:
-        if not args.update_pins:
-            raise SystemExit("Installer hashes differ. Review builds before using --update-pins.")
-        script.write_text(updated)
+        updated = installer(text, hashes)
+        if text != updated:
+            if not args.update_pins:
+                raise SystemExit("Installer hashes differ. Review builds before using --update-pins.")
+            script.write_text(updated)
+        for path in Path(tmp).glob("*.tar.gz"):
+            path.replace(OUT / path.name)
     output = OUT / "install.sh"
     output.write_bytes(script.read_bytes())
     output.chmod(0o755)

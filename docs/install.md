@@ -6,15 +6,15 @@ The standalone [release installer](https://github.com/leo1394/agenux-console/rel
 
 ## Download the installer
 
-Save the script in a fresh directory so you can inspect it before running it. Each copy selects one specific version. Use the [latest release](https://github.com/leo1394/agenux-console/releases/latest/download/install.sh) for future upgrades or pin v0.0.1 as shown.
+Save the script in a fresh directory so you can inspect it before running it. Each copy selects one specific version. Use the [latest release](https://github.com/leo1394/agenux-console/releases/latest/download/install.sh) for future upgrades or pin v0.0.2 as shown.
 
 ```sh
-curl -fsSL https://github.com/leo1394/agenux-console/releases/download/v0.0.1/install.sh -o install.sh
+curl -fsSL https://github.com/leo1394/agenux-console/releases/download/v0.0.2/install.sh -o install.sh
 chmod 700 install.sh
 ./install.sh --help
 ```
 
-The online script fetches its archive on every run. Keep an extracted archive for offline use. Check the installed executable with `~/.local/bin/agenux-console --version`. The macOS packages do not carry a Developer ID signature or notarization.
+The online script fetches its archive for each installation or upgrade. The upgrade preflight runs without downloading an archive. Keep an extracted archive for offline use. Check the installed executable with `~/.local/bin/agenux-console --version`. The macOS packages do not carry a Developer ID signature or notarization.
 
 ## Choose a mode
 
@@ -25,7 +25,7 @@ The online script fetches its archive on every run. Keep an extracted archive fo
 | Stop | Ctrl+C | `systemctl --user stop agenux-console.service` leaves Redis up |
 | Start again | `./install.sh` | `systemctl --user start agenux-console.service` |
 
-Use an unprivileged account with a private home and the default configuration path. The installer refuses root and checks for conflicting listeners before starting a stopped instance. It refuses to adopt an existing unmanaged installation, switch modes, replace a modified unit or change an existing origin through command-line flags. In service mode, use the account’s registered home directory and the default `~/.config` location. Use separate accounts for trials and deployments. Only one instance can occupy the two loopback ports on a host. For existing installations, external Redis, nonstandard paths or custom listeners, use [manual deployment](reference.md#build-and-run).
+Use an unprivileged account with a private home and the default configuration path. The installer refuses root and checks for conflicting listeners before starting a stopped instance. It refuses to adopt an existing unmanaged installation, switch modes, replace a modified unit or change an existing origin through command-line flags. In service mode, use the account’s registered home directory and the default `~/.config` location. Use separate accounts for trials and deployments. Only one instance can occupy the two loopback ports on a host. For a running custom user service, see [in-place upgrades](#in-place-upgrades). For a new custom deployment, use [manual deployment](reference.md#build-and-run).
 
 ### Requirements
 
@@ -43,11 +43,11 @@ redis-server --version
 
 ## Offline and source installs
 
-For an offline host, transfer the [matching archive](../README.md#binary-downloads) and [SHA256SUMS](https://github.com/leo1394/agenux-console/releases/download/v0.0.1/SHA256SUMS). The example below uses Linux amd64. Substitute `linux_arm64`, `darwin_amd64` or `darwin_arm64` as appropriate. Check the hash before extracting. On macOS use `shasum -a 256 -c -` in place of `sha256sum -c -`.
+For an offline host, transfer the [matching archive](../README.md#binary-downloads) and [SHA256SUMS](https://github.com/leo1394/agenux-console/releases/download/v0.0.2/SHA256SUMS). The example below uses Linux amd64. Substitute `linux_arm64`, `darwin_amd64` or `darwin_arm64` as appropriate. Check the hash before extracting. On macOS use `shasum -a 256 -c -` in place of `sha256sum -c -`.
 
 ```sh
 set -e
-name=agenux-console_0.0.1_linux_amd64
+name=agenux-console_0.0.2_linux_amd64
 grep -F "  $name.tar.gz" SHA256SUMS | sha256sum -c -
 tar -xzf "$name.tar.gz"
 cd "$name"
@@ -128,10 +128,31 @@ Read the operator key file privately, away from shared terminals and recordings.
 2. [Bind a trusted Consumer](../README.md#connect-a-consumer) to `agenux`. The binding sets `ConsoleTenants` from the selected audience’s `ApplicationTargets`. Configure a registered runtime and set `Tags` to `coding` in `resource.json`, then start the pool. After a report, verify the node is online and has a ready replica with available slots in **Agent 管理**. A Consumer credential belongs to a single machine.
 3. Connect a compatible app using the public profile. Authorize it, send a message and check **授权管理** for the device and its grant. See [application setup](reference.md#dashboard-provisioning) and [routing](reference.md#router-setup) for policy details.
 
+## In-place upgrades
+
+Run the updated [standalone script](../install.sh) as the account that runs Console. It works for both managed and custom systemd user services. Each installer targets a specific release. To upgrade from v0.0.1, use the installer from v0.0.2 or later.
+
+```sh
+./install.sh --upgrade
+```
+
+This command fetches the latest installer and upgrades in one step.
+
+```sh
+curl -fsSL https://github.com/leo1394/agenux-console/releases/latest/download/install.sh | bash -s -- --upgrade
+```
+
+For offline upgrades, run the same `./install.sh --upgrade` from the new extracted archive. The bundled installer uses its own binary. From a checkout you can also supply `--source` or `--binary /absolute/path/to/agenux-console` for a trusted versioned build.
+
+- **Preflight** — `./install.sh --upgrade --check` reports the detected service, paths and ports without downloading, writing files or restarting anything. No match stops the upgrade. If several services match, use `./install.sh --upgrade --service my-console.service`. Services sharing an executable need a coordinated manual upgrade.
+- **Requirements** — Linux with user systemd, readable procfs and an active service running `/absolute/path/agenux-console /absolute/path/issuer.json` directly. The unit, configuration and executable must be user-owned regular files at their real paths. Keep the configuration and state private. The script checks the existing Redis Unix socket and both HTTP listeners on `127.0.0.1`. It needs Bash, Python 3.9+ and curl for downloads. Redis can run outside the service account's PATH.
+- **Cutover** — Schedule a brief Console restart during quiet traffic. Identical binaries skip backup and restart. The script refuses a downgrade when it can identify a newer installed release. It creates a private `.agenux-console-backup-*` directory next to the executable with the old binary, configuration, unit file and a live copy of the state files. Protect these copies as secrets. They exclude sockets and Redis contents. Use a separate consistent backup as described below.
+- **Verification** — After atomic replacement, the installer restarts only the selected Console and checks its new process, dashboard setup status, OAuth listener and Redis socket identity. It leaves unit definitions, configuration, state paths, Redis, Consumer and reverse proxy in place. A failed restart or health check triggers restoration of the old executable and a restart attempt. Check the unit journal if recovery fails. Console can update its authorization version during startup. The installer never restores stale authorization state automatically.
+
 ## Updates and recovery
 
 - Back up the private configuration, mode marker and complete `issuer-state` together in protected storage. Stop Console for a consistent copy. Leave Redis running. Exclude sockets and lock files. Keep a copy of the previously working executable and unit files. Restoring stale policies can undo revocations.
-- Download the new release installer or extract the new archive and run `./install.sh --systemd` again under the same account. A changed binary is replaced atomically. If the service update fails its startup checks and there was a previous binary, the installer attempts to restore it and restart a previously running Console. On a first installation there is no prior binary to restore. An unchanged, active service remains running, so restart it explicitly with `systemctl --user restart agenux-console.service` after editing `issuer.json`. This does not roll back state changes. To use a saved compatible build, run `./install.sh --systemd --binary /absolute/path/to/previous` from a source checkout.
+- For services created by `--systemd` you can also download the new release installer or extract the new archive and run `./install.sh --systemd` again under the same account. A changed binary is replaced atomically. If the service update fails its startup checks and there was a previous binary, the installer attempts to restore it and restart a previously running Console. On a first installation there is no prior binary to restore. An unchanged, active service remains running, so restart it explicitly with `systemctl --user restart agenux-console.service` after editing `issuer.json`. This does not roll back state changes. To use a saved compatible build, run `./install.sh --systemd --binary /absolute/path/to/previous` from a source checkout.
 - If a unit differs, compare it with the templates and review changes manually. If startup fails, check `journalctl --user -u agenux-console.service -u agenux-console-redis.service -n 60`. Keep diagnostics private. If the project directory was only partially initialized, inspect it and recover the original files before retrying. Do not regenerate keys over a live issuer.
 - The Redis unit has no automatic restart. A Redis process change invalidates grants and administrator sessions. After a Redis failure, start the Redis unit and restart Console. Allow 66 seconds for replay protection after a generation change, then sign in and authorize clients again. A foreground stop also ends Redis.
 - To retire the service, run `systemctl --user disable --now agenux-console.service` and then `systemctl --user stop agenux-console-redis.service`. Remove the two installed unit files after reviewing them, run `systemctl --user daemon-reload` and remove the executable. Retain private state until its backup and retirement policy are settled.
